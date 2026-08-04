@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Capote</title>
+
+<!-- Firebase SDK (compat - funciona em arquivo HTML único) -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<style>
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --surface2: #16213e;
+    --accent: #e94560;
+    --accent-hover: #ff6b81;
+    --gold: #f0c040;
+    --text: #f0f0f0;
+    --text-dim: #a0a0b0;
+    --danger: #e74c3c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(160deg, #0f0f1a 0%, #1a1a2e 50%, #16213e 100%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 12px;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  /* ===== TELA DE LOGIN ===== */
+  #authScreen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 90vh;
+    gap: 16px;
+  }
+  #authScreen h1 {
+    font-size: 2.2rem;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+  .auth-box {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 24px;
+    width: 100%;
+    max-width: 360px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+  .auth-box input {
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid #333;
+    background: #0f0f1a;
+    color: white;
+    font-size: 1rem;
+  }
+  .auth-box button {
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  .auth-toggle {
+    text-align: center;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    margin-top: 8px;
+    cursor: pointer;
+  }
+  .auth-toggle span { color: var(--gold); text-decoration: underline; }
+  .error-msg {
+    color: var(--danger);
+    font-size: 0.85rem;
+    text-align: center;
+    margin-bottom: 10px;
+    min-height: 20px;
+  }
+
+  /* ===== JOGO ===== */
+  #gameScreen { display: none; }
+  header { text-align: center; margin-bottom: 14px; position: relative; }
+  header h1 {
+    font-size: 1.8rem;
+    color: var(--gold);
+    letter-spacing: 1px;
+  }
+  header p { font-size: 0.85rem; color: var(--text-dim); margin-top: 2px; }
+  .user-info {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+  .user-info b { color: var(--gold); }
+  .logout-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: transparent;
+    border: 1px solid #555;
+    color: var(--text-dim);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .status {
+    background: var(--surface2);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 10px 14px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 14px;
+  }
+  .players {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .player-card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 10px 12px;
+    border: 2px solid transparent;
+  }
+  .player-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgba(233,69,96,0.25);
+  }
+  .player-card.eliminated { opacity: 0.4; filter: grayscale(0.7); }
+  .player-name { font-weight: 700; font-size: 0.95rem; color: var(--gold); margin-bottom: 6px; }
+  .player-stats { font-size: 0.8rem; color: var(--text-dim); line-height: 1.5; }
+  .doses { color: var(--danger); letter-spacing: 2px; font-size: 0.95rem; margin-bottom: 2px; }
+  .stat-line { display: flex; justify-content: space-between; }
+
+  .section {
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .section-title {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+  }
+  .cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    justify-content: center;
+    min-height: 96px;
+  }
+  .card {
+    width: 64px;
+    height: 92px;
+    background: #fff;
+    color: #1a1a1a;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1.25rem;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+    user-select: none;
+    transition: transform 0.15s;
+  }
+  .card:hover:not(.disabled) { transform: translateY(-6px); }
+  .card.red { color: #c0392b; }
+  .card.special {
+    background: linear-gradient(145deg, #9b59b6, #8e44ad);
+    color: white;
+    font-size: 0.72rem;
+    text-align: center;
+    padding: 6px 4px;
+    line-height: 1.2;
+  }
+  .card.disabled { opacity: 0.35; pointer-events: none; filter: grayscale(0.4); }
+
+  #trickArea { background: linear-gradient(180deg, #1e2a4a 0%, #16213e 100%); }
+  .bet-panel { display: none; text-align: center; margin: 12px 0; }
+  .bet-panel.show { display: block; }
+  .bet-panel p { margin-bottom: 10px; color: var(--text-dim); font-size: 0.9rem; }
+  .bet-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .bet-btns button { width: 48px; height: 48px; border-radius: 12px; font-size: 1.15rem; font-weight: 700; }
+
+  .controls { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(233,69,96,0.3);
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .log {
+    background: #0a0a14;
+    border-radius: 12px;
+    padding: 12px;
+    height: 130px;
+    overflow-y: auto;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-dim);
+  }
+  .log div { margin-bottom: 4px; }
+  .log .highlight { color: var(--gold); font-weight: 600; }
+  .log .special-effect { color: #c39bd3; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- ==================== TELA DE LOGIN ==================== -->
+<div id="authScreen">
+  <h1>🃏 Capote</h1>
+  <div class="auth-box">
+    <div class="error-msg" id="authError"></div>
+    
+    <div id="loginForm">
+      <input type="email" id="email" placeholder="E-mail" autocomplete="email">
+      <input type="password" id="password" placeholder="Senha" autocomplete="current-password">
+      <button onclick="loginEmail()">Entrar</button>
+      <button onclick="loginGoogle()" style="background:#4285F4;">Entrar com Google</button>
+      <div class="auth-toggle" onclick="showRegister()">Não tem conta? <span>Criar conta</span></div>
+    </div>
+
+    <div id="registerForm" style="display:none;">
+      <input type="text" id="regName" placeholder="Seu nome">
+      <input type="email" id="regEmail" placeholder="E-mail">
+      <input type="password" id="regPassword" placeholder="Senha (mín. 6 caracteres)">
+      <button onclick="registerEmail()">Criar Conta</button>
+      <div class="auth-toggle" onclick="showLogin()">Já tem conta? <span>Fazer login</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TELA DO JOGO ==================== -->
+<div id="gameScreen">
+  <header>
+    <button class="logout-btn" onclick="logout()">Sair</button>
+    <h1>🃏 Capote</h1>
+    <p>Aposte certo ou tome dose</p>
+    <div class="user-info">Olá, <b id="playerName">Jogador</b> · Vitórias: <b id="winCount">0</b></div>
+  </header>
+
+  <div class="status" id="status">Clique em Novo Jogo para começar</div>
+  <div class="players" id="players"></div>
+
+  <div class="section" id="trickArea">
+    <div class="section-title">Vaza Atual</div>
+    <div class="cards" id="trick"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Sua Mão</div>
+    <div class="cards" id="hand"></div>
+  </div>
+
+  <div class="bet-panel" id="betPanel">
+    <p>Quantas vazas você vai fazer?</p>
+    <div class="bet-btns" id="betBtns"></div>
+  </div>
+
+  <div class="controls">
+    <button onclick="startGame()">Novo Jogo</button>
+  </div>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+// ===================== FIREBASE =====================
+const firebaseConfig = {
+  apiKey: "AIzaSyDV60mZjQkxv0rsgiky8s_U8_K3zgzlJfk",
+  authDomain: "capota-f9835.firebaseapp.com",
+  projectId: "capota-f9835",
+  storageBucket: "capota-f9835.firebasestorage.app",
+  messagingSenderId: "736598731094",
+  appId: "1:736598731094:web:295d1f255e5e4c23904ef7",
+  measurementId: "G-18JM5BCTN2"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let currentUser = null;
+let userWins = 0;
+let userName = "Jogador";
+
+// Observa se o usuário está logado
+auth.onAuthStateChanged(async (user) => {
+  if (user) {
+    currentUser = user;
+    await loadUserData();
+    showGame();
+  } else {
+    currentUser = null;
+    showAuth();
+  }
+});
+
+function showAuth() {
+  document.getElementById("authScreen").style.display = "flex";
+  document.getElementById("gameScreen").style.display = "none";
+}
+function showGame() {
+  document.getElementById("authScreen").style.display = "none";
+  document.getElementById("gameScreen").style.display = "block";
+  document.getElementById("playerName").textContent = userName;
+  document.getElementById("winCount").textContent = userWins;
+}
+
+function showRegister() {
+  document.getElementById("loginForm").style.display = "none";
+  document.getElementById("registerForm").style.display = "block";
+  document.getElementById("authError").textContent = "";
+}
+function showLogin() {
+  document.getElementById("registerForm").style.display = "none";
+  document.getElementById("loginForm").style.display = "block";
+  document.getElementById("authError").textContent = "";
+}
+
+function setAuthError(msg) {
+  document.getElementById("authError").textContent = msg;
+}
+
+// Login com e-mail
+async function loginEmail() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  if (!email || !password) return setAuthError("Preencha e-mail e senha");
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+  } catch (e) {
+    setAuthError(traduzErro(e.code));
+  }
+}
+
+// Criar conta
+async function registerEmail() {
+  const name = document.getElementById("regName").value.trim();
+  const email = document.getElementById("regEmail").value.trim();
+  const password = document.getElementById("regPassword").value;
+  if (!name || !email || !password) return setAuthError("Preencha todos os campos");
+  if (password.length < 6) return setAuthError("Senha precisa ter no mínimo 6 caracteres");
+
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(email, password);
+    await db.collection("users").doc(cred.user.uid).set({
+      name: name,
+      email: email,
+      wins: 0,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch (e) {
+    setAuthError(traduzErro(e.code));
+  }
+}
+
+// Login com Google
+async function loginGoogle() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  try {
+    const result = await auth.signInWithPopup(provider);
+    const user = result.user;
+    const doc = await db.collection("users").doc(user.uid).get();
+    if (!doc.exists) {
+      await db.collection("users").doc(user.uid).set({
+        name: user.displayName || "Jogador",
+        email: user.email,
+        wins: 0,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    }
+  } catch (e) {
+    setAuthError(traduzErro(e.code));
+  }
+}
+
+function logout() {
+  auth.signOut();
+}
+
+async function loadUserData() {
+  if (!currentUser) return;
+  const doc = await db.collection("users").doc(currentUser.uid).get();
+  if (doc.exists) {
+    const data = doc.data();
+    userName = data.name || currentUser.displayName || "Jogador";
+    userWins = data.wins || 0;
+  } else {
+    userName = currentUser.displayName || "Jogador";
+    userWins = 0;
+  }
+  document.getElementById("playerName").textContent = userName;
+  document.getElementById("winCount").textContent = userWins;
+}
+
+async function addWin() {
+  if (!currentUser) return;
+  userWins++;
+  document.getElementById("winCount").textContent = userWins;
+  await db.collection("users").doc(currentUser.uid).update({
+    wins: userWins
+  });
+}
+
+function traduzErro(code) {
+  const map = {
+    "auth/user-not-found": "Conta não encontrada",
+    "auth/wrong-password": "Senha incorreta",
+    "auth/email-already-in-use": "Este e-mail já está em uso",
+    "auth/invalid-email": "E-mail inválido",
+    "auth/weak-password": "Senha muito fraca",
+    "auth/popup-closed-by-user": "Login cancelado",
+    "auth/network-request-failed": "Erro de conexão"
+  };
+  return map[code] || "Erro: " + code;
+}
+
+// ===================== JOGO (igual ao anterior) =====================
+const SUITS = ["+", "−", "×", "÷"];
+const SUIT_COLORS = ["", "red", "", "red"];
+const RANKS = [2,3,4,5,6,7,8,9,10,11,12,13,14];
+const RANK_NAMES = {2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",9:"9",10:"10",11:"J",12:"Q",13:"K",14:"A"};
+
+const SPECIALS = {
+  dose_extra: {name:"Dose Extra", short:"Dose+"},
+  troca_mao: {name:"Troca Mão", short:"Troca"},
+  anula_aposta: {name:"Anula Aposta", short:"Anula"},
+  inverte_forca: {name:"Inverte Força", short:"Inverte"},
+  rouba_vaza: {name:"Rouba Vaza", short:"Rouba"},
+  embaralha: {name:"Embaralha", short:"Embaralha"},
+  aposta_obrig: {name:"Aposta Obrig.", short:"Obrig."},
+  coringa: {name:"Coringa", short:"Coringa"},
+  dose_dobrada: {name:"Dose Dobrada", short:"Dobro"},
+  pula_vez: {name:"Pula Vez", short:"Pula"},
+  olha_mao: {name:"Olha Mão", short:"Olha"}
+};
+
+let players = [];
+let deck = [];
+let currentIdx = 0;
+let phase = "idle";
+let trick = [];
+let leadSuit = -1;
+let inverted = false;
+let doubleDose = false;
+let forcedBet = -1;
+let cardsPerHand = 6;
+let skipNext = false;
+let botTimeout = null;
+
+function log(msg) {
+  const el = document.getElementById("log");
+  el.innerHTML += "<div>" + msg + "</div>";
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(txt) {
+  document.getElementById("status").textContent = txt;
+}
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+function createDeck() {
+  deck = [];
+  for (let s = 0; s < 4; s++) {
+    for (let r of RANKS) deck.push({suit:s, rank:r, special:null, owner:-1});
+  }
+  const specialList = ["dose_extra","dose_extra","dose_extra","troca_mao","troca_mao","anula_aposta","inverte_forca","inverte_forca","rouba_vaza","embaralha","aposta_obrig","coringa","coringa","dose_dobrada","pula_vez","pula_vez","olha_mao"];
+  for (let id of specialList) deck.push({suit:-1, rank:-1, special:id, owner:-1});
+  shuffle(deck);
+}
+function cardPower(c) {
+  if (c.special === "coringa") return 15;
+  return c.special ? 0 : c.rank;
+}
+function cardName(c) {
+  if (c.special) return SPECIALS[c.special].name;
+  return RANK_NAMES[c.rank] + SUITS[c.suit];
+}
+function isStronger(a, b, inv) {
+  if (inv) return cardPower(a) < cardPower(b);
+  return cardPower(a) > cardPower(b);
+}
+function getActive() { return players.filter(p => !p.eliminated); }
+function getPlayersWithCards() { return players.filter(p => !p.eliminated && p.hand.length > 0); }
+function hasSuitInHand(hand, suit) { return hand.some(c => !c.special && c.suit === suit); }
+function canPlayCard(card, hand) {
+  if (card.special) return true;
+  if (leadSuit === -1) return true;
+  if (hasSuitInHand(hand, leadSuit)) return card.suit === leadSuit;
+  return true;
+}
+
+function applySpecialEffect(card, player) {
+  if (!card.special) return;
+  log('<span class="special-effect">✨ ' + player.name + ' usou ' + SPECIALS[card.special].name + '!</span>');
+  switch (card.special) {
+    case "dose_extra":
+      const targets = getActive().filter(p => p.id !== player.id);
+      if (targets.length) {
+        const t = targets[Math.floor(Math.random()*targets.length)];
+        t.doses++;
+        log(t.name + " tomou +1 dose!");
+        if (t.doses >= 4) { t.eliminated = true; log("💀 " + t.name + " foi CAPOTADO!"); }
+      }
+      break;
+    case "troca_mao":
+      const others = getActive().filter(p => p.id !== player.id && p.hand.length > 0);
+      if (others.length) {
+        const t = others[Math.floor(Math.random()*others.length)];
+        const temp = player.hand; player.hand = t.hand; t.hand = temp;
+        player.hand.forEach(c => c.owner = player.id);
+        t.hand.forEach(c => c.owner = t.id);
+        log(player.name + " trocou a mão com " + t.name + "!");
+      }
+      break;
+    case "anula_aposta":
+      const alvos = getActive().filter(p => p.id !== player.id);
+      if (alvos.length) {
+        const t = alvos[Math.floor(Math.random()*alvos.length)];
+        t.bet = 0;
+        log("Aposta de " + t.name + " anulada!");
+      }
+      break;
+    case "inverte_forca": inverted = true; log("Nesta vaza a carta mais FRACA vence!"); break;
+    case "rouba_vaza": card._rouba = true; log(player.name + " vai roubar esta vaza!"); break;
+    case "embaralha":
+      getActive().forEach(p => {
+        p.hand = [];
+        for (let i=0;i<cardsPerHand;i++) {
+          if (!deck.length) createDeck();
+          const c = deck.shift(); c.owner = p.id; p.hand.push(c);
+        }
+      });
+      log("Todos receberam nova mão!");
+      break;
+    case "aposta_obrig": forcedBet = player.bet; log("Todos apostam " + forcedBet + " na próxima rodada!"); break;
+    case "coringa": log("Coringa jogado!"); break;
+    case "dose_dobrada": doubleDose = true; log("Erros valem DOBRO!"); break;
+    case "pula_vez": skipNext = true; log("Próximo jogador perde a vez!"); break;
+    case "olha_mao":
+      const bots = getActive().filter(p => p.id !== 0);
+      if (bots.length) {
+        const t = bots[Math.floor(Math.random()*bots.length)];
+        log("Mão de " + t.name + ": " + t.hand.map(c => cardName(c)).join(", "));
+      }
+      break;
+  }
+  renderAll();
+}
+
+function renderPlayers() {
+  const box = document.getElementById("players");
+  box.innerHTML = "";
+  players.forEach((p, i) => {
+    const div = document.createElement("div");
+    let cls = "player-card";
+    if (i === currentIdx && phase !== "finished") cls += " active";
+    if (p.eliminated) cls += " eliminated";
+    div.className = cls;
+    const nome = p.name + (p.id === 0 ? " (Você)" : "");
+    const dosesStr = "●".repeat(p.doses) + "○".repeat(Math.max(0, 4 - p.doses));
+    div.innerHTML = '<div class="player-name">' + nome + '</div><div class="player-stats"><div class="doses">' + dosesStr + '</div><div class="stat-line"><span>Aposta: <b>' + p.bet + '</b></span><span>Vazas: <b>' + p.tricks + '</b></span></div><div>Cartas: ' + p.hand.length + '</div></div>';
+    box.appendChild(div);
+  });
+}
+
+function renderHand() {
+  const box = document.getElementById("hand");
+  box.innerHTML = "";
+  const me = players[0];
+  if (!me || me.eliminated) return;
+  const isMyTurn = phase === "playing" && currentIdx === 0;
+  me.hand.forEach((c, idx) => {
+    const div = document.createElement("div");
+    let cls = "card";
+    if (c.special) cls += " special";
+    else if (SUIT_COLORS[c.suit]) cls += " " + SUIT_COLORS[c.suit];
+    if (!isMyTurn || !canPlayCard(c, me.hand)) cls += " disabled";
+    div.className = cls;
+    div.textContent = c.special ? SPECIALS[c.special].short : (RANK_NAMES[c.rank] + SUITS[c.suit]);
+    div.onclick = () => playCard(0, idx);
+    box.appendChild(div);
+  });
+}
+
+function renderTrick() {
+  const box = document.getElementById("trick");
+  box.innerHTML = "";
+  trick.forEach(c => {
+    const div = document.createElement("div");
+    let cls = "card";
+    if (c.special) cls += " special";
+    else if (SUIT_COLORS[c.suit]) cls += " " + SUIT_COLORS[c.suit];
+    div.className = cls;
+    div.textContent = c.special ? SPECIALS[c.special].short : (RANK_NAMES[c.rank] + SUITS[c.suit]);
+    box.appendChild(div);
+  });
+}
+
+function renderAll() { renderPlayers(); renderHand(); renderTrick(); }
+
+function updateTurnStatus() {
+  if (currentIdx !== 0) { setStatus("Aguardando os bots..."); return; }
+  const me = players[0];
+  if (!me || me.hand.length === 0) { setStatus("Você não tem mais cartas"); return; }
+  if (leadSuit === -1) setStatus("Sua vez — jogue qualquer carta");
+  else if (hasSuitInHand(me.hand, leadSuit)) setStatus("Sua vez — jogue uma carta de " + SUITS[leadSuit]);
+  else setStatus("Você não tem " + SUITS[leadSuit] + " — pode jogar qualquer carta");
+}
+
+function startGame() {
+  if (botTimeout) clearTimeout(botTimeout);
+  players = [];
+  for (let i = 0; i < 4; i++) {
+    players.push({
+      id: i,
+      name: i === 0 ? userName : "Bot " + i,
+      hand: [], bet: 0, tricks: 0, doses: 0, eliminated: false
+    });
+  }
+  createDeck();
+  deal();
+  currentIdx = 0;
+  phase = "betting";
+  trick = [];
+  leadSuit = -1;
+  inverted = false;
+  doubleDose = false;
+  forcedBet = -1;
+  skipNext = false;
+  document.getElementById("log").innerHTML = "";
+  log("Novo jogo iniciado!");
+  setStatus("Escolha quantas vazas você vai fazer");
+  showBetPanel(true);
+  renderAll();
+}
+
+function deal() {
+  for (let p of players) {
+    if (p.eliminated) continue;
+    p.hand = []; p.tricks = 0; p.bet = 0;
+    for (let i = 0; i < cardsPerHand; i++) {
+      if (!deck.length) createDeck();
+      const c = deck.shift(); c.owner = p.id; p.hand.push(c);
+    }
+  }
+}
+
+function showBetPanel(show) {
+  document.getElementById("betPanel").className = show ? "bet-panel show" : "bet-panel";
+  if (!show) return;
+  const btns = document.getElementById("betBtns");
+  btns.innerHTML = "";
+  for (let v = 0; v <= cardsPerHand; v++) {
+    const b = document.createElement("button");
+    b.textContent = v;
+    b.onclick = () => placeBet(0, v);
+    btns.appendChild(b);
+  }
+}
+
+function placeBet(pid, value) {
+  if (phase !== "betting") return;
+  const p = players[pid];
+  if (!p || p.eliminated) return;
+  if (forcedBet !== -1) value = forcedBet;
+  p.bet = value;
+  log(p.name + " apostou " + value);
+  renderAll();
+  if (pid === 0) {
+    showBetPanel(false);
+    setTimeout(() => {
+      getActive().forEach(bot => {
+        if (bot.id !== 0) {
+          bot.bet = forcedBet !== -1 ? forcedBet : Math.floor(Math.random() * 4);
+          log(bot.name + " apostou " + bot.bet);
+        }
+      });
+      forcedBet = -1;
+      renderAll();
+      setTimeout(startPlaying, 600);
+    }, 400);
+  }
+}
+
+function startPlaying() {
+  phase = "playing";
+  trick = []; leadSuit = -1; inverted = false;
+  updateTurnStatus();
+  log("=== FASE DE JOGO ===");
+  renderAll();
+  if (currentIdx !== 0) botTimeout = setTimeout(botPlay, 700);
+}
+
+function playCard(pid, idx) {
+  if (phase !== "playing") return;
+  const p = players[pid];
+  if (!p || p.id !== currentIdx || p.eliminated) return;
+  if (p.hand.length === 0) { advanceTurnAndContinue(); return; }
+
+  const card = p.hand[idx];
+  if (!card || !canPlayCard(card, p.hand)) {
+    if (!canPlayCard(card, p.hand)) log("Você deve seguir o naipe!");
+    return;
+  }
+
+  p.hand.splice(idx, 1);
+  if (trick.length === 0 && !card.special) leadSuit = card.suit;
+  trick.push(card);
+  log(p.name + " jogou " + cardName(card));
+  if (card.special) applySpecialEffect(card, p);
+  renderAll();
+  checkTrickComplete();
+}
+
+function checkTrickComplete() {
+  const stillHaveCards = getPlayersWithCards();
+  if (stillHaveCards.length === 0) {
+    if (trick.length > 0) setTimeout(resolveTrick, 600);
+    else setTimeout(scoreRound, 600);
+    return;
+  }
+  const alreadyPlayed = trick.map(c => c.owner);
+  const waiting = getActive().filter(p => p.hand.length > 0 && !alreadyPlayed.includes(p.id));
+  if (waiting.length === 0) setTimeout(resolveTrick, 700);
+  else advanceTurnAndContinue();
+}
+
+function advanceTurnAndContinue() {
+  advanceTurn();
+  updateTurnStatus();
+  renderAll();
+  const current = players[currentIdx];
+  if (current && (current.eliminated || current.hand.length === 0)) {
+    if (getPlayersWithCards().length === 0) {
+      if (trick.length > 0) setTimeout(resolveTrick, 500);
+      else setTimeout(scoreRound, 500);
+      return;
+    }
+    setTimeout(advanceTurnAndContinue, 300);
+    return;
+  }
+  if (currentIdx !== 0) botTimeout = setTimeout(botPlay, 700);
+}
+
+function botPlay() {
+  const p = players[currentIdx];
+  if (!p || p.eliminated || p.id === 0 || p.hand.length === 0) {
+    advanceTurnAndContinue();
+    return;
+  }
+  let idx = 0;
+  if (leadSuit !== -1) {
+    const found = p.hand.findIndex(c => !c.special && c.suit === leadSuit);
+    if (found >= 0) idx = found;
+  }
+  playCard(p.id, idx);
+}
+
+function resolveTrick() {
+  if (trick.length === 0) {
+    if (getPlayersWithCards().length === 0) setTimeout(scoreRound, 400);
+    return;
+  }
+  const roubador = trick.find(c => c._rouba);
+  let best = roubador || trick[0];
+  if (!roubador) {
+    for (let c of trick) if (isStronger(c, best, inverted)) best = c;
+    const maxP = cardPower(best);
+    const tied = trick.filter(c => cardPower(c) === maxP);
+    if (tied.length > 1) {
+      const rest = trick.filter(c => cardPower(c) !== maxP);
+      if (rest.length) {
+        best = rest[0];
+        for (let c of rest) if (isStronger(c, best, inverted)) best = c;
+      }
+    }
+  } else log('<span class="special-effect">A vaza foi roubada!</span>');
+
+  const winner = players[best.owner];
+  if (winner) {
+    winner.tricks++;
+    log('<span class="highlight">' + winner.name + ' venceu a vaza!</span>');
+    currentIdx = winner.id;
+  }
+  trick = []; leadSuit = -1; inverted = false;
+  renderAll();
+
+  if (getPlayersWithCards().length === 0) setTimeout(scoreRound, 900);
+  else {
+    updateTurnStatus();
+    renderAll();
+    if (currentIdx !== 0) botTimeout = setTimeout(botPlay, 700);
+    else if (players[0].hand.length === 0) advanceTurnAndContinue();
+  }
+}
+
+function scoreRound() {
+  phase = "scoring";
+  setStatus("Contando as doses...");
+  log("=== CONTAGEM ===");
+  getActive().forEach(p => {
+    const diff = Math.abs(p.tricks - p.bet);
+    let add = Math.min(diff, 3);
+    if (doubleDose) add *= 2;
+    if (add > 0) {
+      p.doses += add;
+      log(p.name + " errou por " + diff + " → +" + add + " dose(s)");
+      if (p.doses >= 4) { p.eliminated = true; log("💀 " + p.name + " foi CAPOTADO!"); }
+    } else log(p.name + " acertou a aposta!");
+  });
+  doubleDose = false;
+  renderAll();
+
+  const active = getActive();
+  if (active.length <= 1) {
+    phase = "finished";
+    if (active.length === 1) {
+      setStatus("🏆 Vencedor: " + active[0].name);
+      log('🏆 <span class="highlight">' + active[0].name + ' venceu o jogo!</span>');
+      // Se o vencedor for o jogador humano, adiciona vitória
+      if (active[0].id === 0) {
+        addWin();
+      }
+    } else setStatus("Fim de jogo");
+    return;
+  }
+  setTimeout(() => {
+    createDeck(); deal();
+    currentIdx = 0; phase = "betting";
+    setStatus("Nova rodada — faça sua aposta");
+    showBetPanel(true);
+    renderAll();
+  }, 1600);
+}
+
+function advanceTurn() {
+  let tries = 0;
+  do {
+    currentIdx = (currentIdx + 1) % players.length;
+    tries++;
+    if (skipNext && !players[currentIdx].eliminated) {
+      log(players[currentIdx].name + " perdeu a vez!");
+      skipNext = false;
+      currentIdx = (currentIdx + 1) % players.length;
+    }
+  } while ((players[currentIdx].eliminated || players[currentIdx].hand.length === 0) && tries < players.length * 2);
+}
+</script>
+</body>
+</html>
